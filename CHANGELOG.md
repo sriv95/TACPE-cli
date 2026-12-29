@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Added
+- **Import from CMU Reg** in Edit Time Table and `tacpe timetable fetch [--replace]`: log in to the CMU registration site in a browser window to import your class times (no exams). TBA courses are skipped and named.
 - **Clear All** in Edit Time Table (asks to confirm) and `tacpe timetable clear` to delete every timetable entry.
 - Import/export the weekly timetable as CSV (`name,day,startTime,endTime`): **Import from CSV** / **Export to CSV** in Edit Time Table, and `tacpe timetable import|export --file <path>` (`--replace` to overwrite instead of merge). Import is all-or-nothing and skips duplicates when merging.
 

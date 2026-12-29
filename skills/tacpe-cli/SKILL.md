@@ -31,7 +31,8 @@ Session cookie caches in `~/.tacpe/.cookie` (override dir with `TACPE_CONFIG_DIR
 | `tacpe delete <target> --workId ID` | Delete one entry |
 | `tacpe auto <target> --date --workHour --work\|--task [--startTime] [--force]` | Find a free slot and add it |
 | `tacpe auto <target> --bulk file.csv [--force]` | Same, bulk from CSV |
-| `tacpe timetable [list\|add\|edit\|delete\|import\|export\|clear] ...` | Manage the saved weekly class schedule (no login needed) |
+| `tacpe timetable [list\|add\|edit\|delete\|import\|export\|clear] ...` | Manage the saved weekly class schedule (no TA site login needed) |
+| `tacpe timetable fetch [--replace]` | Import class times from CMU Reg. A person must log in at the browser window |
 | `tacpe check [--term] [--year] [--json]` | Report overlapping work entries across all courses |
 
 Run `tacpe <command> --help` for exact flags; `tacpe help` for the full list.
@@ -47,6 +48,7 @@ Run `tacpe <command> --help` for exact flags; `tacpe help` for the full list.
 - `add`/`edit`/`auto` validate input and soft-check for overlaps/hour limits by default; add `--force` (alias `--no-check`) to skip.
 - `--workId` values come from `tacpe list <target> --json`.
 - `timetable` days: `Mon Tue Wed Thu Fri Sat Sun`. `timetable edit`/`delete` need `--index` from `tacpe timetable list --json`. `timetable import|export` need `--file <csv>` (columns `name,day,startTime,endTime`); `import --replace` overwrites, else merges and skips duplicates. `timetable clear` deletes every entry with no confirmation.
+- `timetable fetch` opens a browser and waits for a person to log in to the CMU registration site. Do not run it unattended. The login is not saved. It imports class times only, merges unless `--replace`, and names skipped TBA courses. Exit code 1 on failure (timetable unchanged), 130 on Ctrl-C.
 
 ## Examples
 

@@ -59,9 +59,10 @@ def login_manual() -> str:
     return cookie
 
 
-def login_browser() -> str:
-    """Open a real browser for CMU Entra ID login and capture the session cookies.
-    Output: (str) assembled Cookie header string.
+def with_browser(session, status: str = "Opening browser"):
+    """Run session(browser) on a headed browser, offering to install Chromium if none is found.
+    Input: session (callable) - gets the playwright Browser; status (str) - spinner text.
+    Output: (Any) what session returns.
     """
     try:
         from playwright.sync_api import Error as PlaywrightError, sync_playwright
@@ -79,8 +80,35 @@ def login_browser() -> str:
                 if channel is None or "Executable doesn't exist" in str(e):
                     raise
 
-    def _run(p) -> str:
-        browser = _open_browser(p)
+    def _run():
+        with console.status(status):
+            with sync_playwright() as p:
+                return session(_open_browser(p))
+
+    try:
+        return _run()
+    except PlaywrightError as e:
+        if "Executable doesn't exist" not in str(e):
+            raise
+        # prompt/install run outside console.status — its Live spinner takes over
+        # the terminal, so a Rich prompt or the installer's own progress bar
+        # rendered underneath it looks frozen (or can't be answered at all)
+        if not ask(questionary.confirm(
+            "Chromium not installed. Install it now?", default=True,
+        )):
+            raise SystemExit("Run: uvx playwright install chromium") from None
+        subprocess.run(
+            [sys.executable, "-m", "playwright", "install", "chromium"],
+            check=True,
+        )
+        return _run()
+
+
+def login_browser() -> str:
+    """Open a real browser for CMU Entra ID login and capture the session cookies.
+    Output: (str) assembled Cookie header string.
+    """
+    def _session(browser) -> str:
         context = browser.new_context()
         page = context.new_page()
         page.goto(BASE_URL)
@@ -98,28 +126,7 @@ def login_browser() -> str:
         browser.close()
         return cookie_header
 
-    try:
-        with console.status("Opening browser"):
-            with sync_playwright() as p:
-                cookie_header = _run(p)
-    except PlaywrightError as e:
-        if "Executable doesn't exist" not in str(e):
-            raise
-        # prompt/install run outside console.status — its Live spinner takes over
-        # the terminal, so a Rich prompt or the installer's own progress bar
-        # rendered underneath it looks frozen (or can't be answered at all)
-        if not ask(questionary.confirm(
-            "Chromium not installed. Install it now?", default=True,
-        )):
-            raise SystemExit("Run: uvx playwright install chromium") from None
-        subprocess.run(
-            [sys.executable, "-m", "playwright", "install", "chromium"],
-            check=True,
-        )
-        with console.status("Opening browser"):
-            with sync_playwright() as p:
-                cookie_header = _run(p)
-
+    cookie_header = with_browser(_session)
     if not cookie_header:
         raise RuntimeError("No cookies captured — login may not have completed.")
     return cookie_header

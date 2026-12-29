@@ -19,7 +19,9 @@ uv run tacpe                         # run the CLI
   - `work/` work-report flows
     - `works.py` view work entries, single-entry add, submit-to-API
     - `bulk_works.py` CSV bulk import
-    - `timetable.py` recurring weekly enrolled-course schedule, persisted to `.cache/.timetable`
+    - `timetable.py` recurring weekly enrolled-course schedule, persisted to `~/.tacpe/.timetable`
+    - `reg_timetable.py` parses the CMU Reg calendar page into timetable entries
+    - `reg_fetch.py` browser login to CMU Reg, fetches that page and saves the result
     - `auto_slot.py` Auto Find Slot: finds free start times around lunch/timetable/existing works, single and bulk CSV
 - `func/` non-interactive core logic
   - `const.py` API endpoint constants

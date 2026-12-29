@@ -92,6 +92,8 @@ date,workHour,work,startTime
 
 First run of Auto Find Slot offers to edit your weekly course schedule (`~/.tacpe/.timetable`) - name, day of week, start/end time - used to avoid scheduling TA work over your classes. Import/export it as CSV (`name,day,startTime,endTime`) from the Edit Time Table menu or `tacpe timetable import|export --file <path>`. Wipe it with **Clear All** or `tacpe timetable clear`.
 
+**Import from CMU Reg** (Edit Time Table menu, or `tacpe timetable fetch [--replace]`) opens a browser window where you log in to the CMU registration site, then saves your enrolled class times (no exams). It merges and skips duplicates unless you choose to replace (`--replace`). Courses with no fixed time (TBA) are skipped and named, and unreadable days or times produce a warning. The site lists classes only after registration results are finalised. If login is not finished, the fetch fails or no classes are found, your timetable stays unchanged. This login is separate from the TA site login and is not saved, so each fetch asks again.
+
 ## Agent Skill
 
 Let your AI agent (Claude Code, Codex, OpenCode, ...) drive `tacpe` for you:

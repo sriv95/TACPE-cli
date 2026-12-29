@@ -23,6 +23,7 @@ from src.cli.work.auto_slot import (
     slots_with_overlap,
 )
 from src.cli.work.bulk_works import REQUIRED_COLUMNS, _validate_row, read_csv_rows
+from src.cli.work.reg_fetch import RegImportError, import_reg_timetable
 from src.cli.work.timetable import (
     WEEKDAYS, _row_label, export_timetable, import_timetable, load_timetable, save_timetable,
 )
@@ -76,7 +77,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     timetable_parser = subparsers.add_parser("timetable", help="Show or edit the saved enrolled-course timetable")
     timetable_parser.add_argument(
-        "action", nargs="?", choices=["list", "add", "edit", "delete", "import", "export", "clear"], default="list", help="Defaults to 'list'"
+        "action", nargs="?", choices=["list", "add", "edit", "delete", "import", "export", "clear", "fetch"], default="list",
+        help="'fetch' imports class times from CMU Reg through a browser login. Defaults to 'list'"
     )
     timetable_parser.add_argument("--name", dest="name", default=None, help="Course/entry name (required for add/edit)")
     timetable_parser.add_argument(
@@ -98,7 +100,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--file", dest="file", default=None, help="CSV path (required for import/export); columns name,day,startTime,endTime"
     )
     timetable_parser.add_argument(
-        "--replace", dest="replace", action="store_true", help="import: overwrite the saved timetable instead of merging"
+        "--replace", dest="replace", action="store_true", help="import/fetch: overwrite the saved timetable instead of merging"
     )
     timetable_parser.add_argument("--json", dest="as_json", action="store_true", help=JSON_HELP)
 
@@ -400,6 +402,13 @@ def _timetable_import_command(file: str | None, replace: bool) -> None:
     if errors:
         raise SystemExit("\n".join(errors) + "\nNothing imported.")
     console.print(f"[bold green]Imported:[/bold green] {added} entries")
+
+
+def _timetable_fetch_command(replace: bool) -> None:
+    try:
+        import_reg_timetable(replace)
+    except RegImportError as e:
+        raise SystemExit(str(e))
 
 
 def _timetable_export_command(file: str | None) -> None:
@@ -781,6 +790,8 @@ def run(argv: list[str] | None = None) -> bool:
             _timetable_export_command(args.file)
         elif args.action == "clear":
             _timetable_clear_command()
+        elif args.action == "fetch":
+            _timetable_fetch_command(args.replace)
         return True
     if args.command == "check":
         _check_command(args.term, args.year, args.as_json)

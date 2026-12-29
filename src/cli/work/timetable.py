@@ -23,6 +23,7 @@ COLUMNS = ("name", "day", "startTime", "endTime")
 BACK = object()
 ADD_TIME = object()
 IMPORT = object()
+IMPORT_REG = object()
 EXPORT = object()
 CLEAR = object()
 
@@ -106,13 +107,21 @@ def import_timetable(path: str, replace: bool = False) -> tuple[int, list[str]]:
     new, errors = parse_timetable_rows(rows)
     if errors:
         return 0, errors
+    return add_entries(new, replace), []
+
+
+def add_entries(new: list[dict], replace: bool = False) -> int:
+    """Save imported entries, merged into the timetable (duplicates skipped) or replacing it.
+    Input: new (list[dict]), replace (bool).
+    Output: (int) number of entries added.
+    """
     merged = [] if replace else load_timetable()
     before = len(merged)
     for e in new:
         if e not in merged:
             merged.append(e)
     save_timetable(merged)
-    return len(merged) - before, []
+    return len(merged) - before
 
 
 def _validate_weekday_time(text: str) -> bool | str:
@@ -198,14 +207,8 @@ def _group_label(group: dict) -> str:
     return f"{days} | {group['start']} - {group['end']} | {group['name']}"
 
 
-def _import_flow() -> None:
-    path = select_csv_path(
-        "Import Time Table - CSV file:",
-        "\n  Columns: name, day (Mon..Sun), startTime, endTime (one row per day)\n",
-    )
-    if path is None:
-        return
-    replace = ask(questionary.select(
+def _ask_replace() -> bool:
+    return ask(questionary.select(
         "Import mode:",
         choices=[
             questionary.Choice("Merge with current (skip duplicates)", value=False),
@@ -213,6 +216,26 @@ def _import_flow() -> None:
         ],
         erase_when_done=True,
     ))
+
+
+def _import_reg_flow() -> None:
+    # imported here: reg_fetch imports this module
+    from src.cli.work.reg_fetch import RegImportError, import_reg_timetable
+
+    try:
+        import_reg_timetable(replace=_ask_replace())
+    except RegImportError as e:
+        console.print(str(e), style="red", markup=False)
+
+
+def _import_flow() -> None:
+    path = select_csv_path(
+        "Import Time Table - CSV file:",
+        "\n  Columns: name, day (Mon..Sun), startTime, endTime (one row per day)\n",
+    )
+    if path is None:
+        return
+    replace = _ask_replace()
     try:
         added, errors = import_timetable(path, replace=replace)
     except FileNotFoundError:
@@ -244,6 +267,7 @@ def edit_timetable_menu() -> None:
         choices.append(questionary.Separator())
         choices.append(questionary.Choice("Add Time", value=ADD_TIME))
         choices.append(questionary.Choice("Import from CSV", value=IMPORT))
+        choices.append(questionary.Choice("Import from CMU Reg", value=IMPORT_REG))
         choices.append(questionary.Choice("Export to CSV", value=EXPORT))
         choices.append(questionary.Choice("Clear All", value=CLEAR))
         choices.append(questionary.Choice("Back to Time Table", value=BACK))
@@ -257,6 +281,9 @@ def edit_timetable_menu() -> None:
             continue
         if selected is IMPORT:
             _import_flow()
+            continue
+        if selected is IMPORT_REG:
+            _import_reg_flow()
             continue
         if selected is EXPORT:
             _export_flow(entries)
