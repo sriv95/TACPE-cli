@@ -98,6 +98,11 @@ class LoginDetectionTest(unittest.TestCase):
 
 
 class TaLoginBrowserTest(unittest.TestCase):
+    def setUp(self):
+        patcher = mock.patch.object(auth, "open_site")  # no real request to the TA site
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
     def test_returns_captured_cookie(self):
         with mock.patch.object(auth, "with_browser", return_value="a=1"):
             self.assertEqual(auth.login_browser(), "a=1")

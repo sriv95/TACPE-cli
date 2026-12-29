@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+- Login no longer hangs when the TA site cannot be reached: it stops after about 10 seconds and says to check the connection and the CMU network or VPN.
+- Closing the login window while the first page loads shows "Browser closed before login finished."
+
 ## [v1.2.0] - 2026-12-30
 
 ### Added

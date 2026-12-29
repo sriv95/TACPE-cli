@@ -1,9 +1,11 @@
 """Cookie acquisition for the CPE TA site (Microsoft Entra ID login, no plain form)."""
 
+import http.client
 import subprocess
 import sys
 import urllib.error
 import urllib.request
+from urllib.parse import urlsplit
 
 import questionary
 from rich.console import Console
@@ -12,8 +14,31 @@ from src.func.const import BASE_URL, TEST_URL, CONFIG_DIR
 from src.helper.prompt import ask
 from src.func.request import set_cookie
 COOKIE_FILE = CONFIG_DIR / ".cookie"
+SITE_TIMEOUT = 10  # seconds, per socket operation
+BROWSER_CLOSED = "Browser closed before login finished."
 
 console = Console()
+
+
+class SiteUnreachable(SystemExit):
+    """The TA site gave no HTTP answer. Exits with the message, not a traceback."""
+
+
+def open_site(req: urllib.request.Request) -> None:
+    """Send one request to the TA site with a time limit.
+    Input: req (urllib.request.Request).
+    Output: None. Raises HTTPError on an error status, SiteUnreachable when there is no answer.
+    """
+    try:
+        with urllib.request.urlopen(req, timeout=SITE_TIMEOUT):
+            pass
+    except urllib.error.HTTPError:
+        raise
+    except (OSError, http.client.HTTPException) as e:
+        raise SiteUnreachable(
+            f"Cannot reach {urlsplit(BASE_URL).netloc} ({getattr(e, 'reason', e)}). "
+            "Check your internet connection and that you are on the CMU network or VPN."
+        ) from None
 
 
 def save_cookie(cookie: str) -> None:
@@ -109,12 +134,24 @@ def login_browser() -> str:
     Output: (str) assembled Cookie header string.
     """
     def _session(browser) -> str:
+        from playwright.sync_api import Error as PlaywrightError  # with_browser checked the package
+
         context = browser.new_context()
         page = context.new_page()
-        page.goto(BASE_URL)
-        login_link = page.locator("a[href*='login.microsoftonline.com']")
-        if login_link.count() > 0:
-            page.goto(login_link.first.get_attribute("href"))
+        try:
+            page.goto(BASE_URL)
+            login_link = page.locator("a[href*='login.microsoftonline.com']")
+            if login_link.count() > 0:
+                page.goto(login_link.first.get_attribute("href"))
+        except PlaywrightError:
+            # closing the window mid-load can report ERR_ABORTED, so judge by the page itself
+            try:
+                page.wait_for_timeout(500)  # the close event arrives after the load error
+            except PlaywrightError:
+                pass
+            if page.is_closed() or not browser.is_connected():
+                raise SystemExit(BROWSER_CLOSED) from None
+            raise
         # only the post-login OAuth callback confirms login finished — the home page
         # URL itself would otherwise match a broader "back on this site" pattern instantly
         page.wait_for_url(f"{BASE_URL}/cmuEntraIDCallback**", timeout=0)
@@ -125,6 +162,13 @@ def login_browser() -> str:
         cookie_header = "; ".join(f"{c['name']}={c['value']}" for c in cookies)
         browser.close()
         return cookie_header
+
+    # fail here, not in an empty browser window
+    with console.status("Connecting"):
+        try:
+            open_site(urllib.request.Request(BASE_URL))
+        except urllib.error.HTTPError:
+            pass  # any HTTP answer means the site is reachable
 
     cookie_header = with_browser(_session)
     if not cookie_header:
@@ -140,9 +184,9 @@ def test_cookie(cookie: str) -> bool:
     req = urllib.request.Request(TEST_URL, headers={"Cookie": cookie})
     with console.status("Logging In") as status:
         try:
-            with urllib.request.urlopen(req):
-                status.update("[bold green]Login Successful[/bold green]")
-                success = True
+            open_site(req)
+            status.update("[bold green]Login Successful[/bold green]")
+            success = True
         except urllib.error.HTTPError:
             success = False
 
@@ -176,7 +220,7 @@ def login_prompt(method: str | None = None) -> str:
         except PlaywrightError as e:
             if "closed" not in str(e).lower():
                 raise
-            raise SystemExit("Browser closed before login finished.") from None
+            raise SystemExit(BROWSER_CLOSED) from None
         if not test_cookie(cookie):
             raise RuntimeError("Login failed the auth check after login.")
         save_cookie(cookie)
