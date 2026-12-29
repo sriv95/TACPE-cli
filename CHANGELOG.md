@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [v1.2.0] - 2026-12-30
+
 ### Added
 - **Import from CMU Reg** in Edit Time Table and `tacpe timetable fetch [--replace]`: log in to the CMU registration site in a browser window to import your class times (no exams). TBA courses are skipped and named.
 - **Clear All** in Edit Time Table (asks to confirm) and `tacpe timetable clear` to delete every timetable entry.
