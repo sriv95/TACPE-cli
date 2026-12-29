@@ -34,6 +34,8 @@ uv run tacpe                         # run the CLI
 
 ## Testing
 
+To check the timetable import in a real browser, follow the [verify skill](../skills/verify-tacpe/SKILL.md).
+
 Unit tests only cover pure logic (time parsing, date math, CSV row validation, slot-finding)
 
 ```bash
