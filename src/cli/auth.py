@@ -129,6 +129,20 @@ def with_browser(session, status: str = "Opening browser"):
         return _run()
 
 
+def window_closed(browser, page) -> bool:
+    """Whether a failed page load was the user closing the window.
+    Input: browser and page (playwright Browser, Page).
+    Output: (bool). Closing mid-load can report ERR_ABORTED, so judge by the page itself.
+    """
+    from playwright.sync_api import Error as PlaywrightError
+
+    try:
+        page.wait_for_timeout(500)  # the close event arrives after the load error
+    except PlaywrightError:
+        pass
+    return page.is_closed() or not browser.is_connected()
+
+
 def login_browser() -> str:
     """Open a real browser for CMU Entra ID login and capture the session cookies.
     Output: (str) assembled Cookie header string.
@@ -144,12 +158,7 @@ def login_browser() -> str:
             if login_link.count() > 0:
                 page.goto(login_link.first.get_attribute("href"))
         except PlaywrightError:
-            # closing the window mid-load can report ERR_ABORTED, so judge by the page itself
-            try:
-                page.wait_for_timeout(500)  # the close event arrives after the load error
-            except PlaywrightError:
-                pass
-            if page.is_closed() or not browser.is_connected():
+            if window_closed(browser, page):
                 raise SystemExit(BROWSER_CLOSED) from None
             raise
         # only the post-login OAuth callback confirms login finished — the home page

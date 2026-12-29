@@ -8,7 +8,7 @@ from urllib.parse import urlsplit
 
 from rich.console import Console
 
-from src.cli.auth import with_browser
+from src.cli.auth import window_closed, with_browser
 from src.cli.work.reg_timetable import parse_reg_timetable
 from src.cli.work.timetable import add_entries
 from src.func.const import REG_CALENDAR_PATH, REG_CALENDAR_URL, REG_LOGIN_URL, REG_URL
@@ -61,7 +61,14 @@ def _wait_for_login(browser, context):
         page.on("load", lambda p: loaded.append(p))
 
     context.on("page", watch)
-    context.new_page().goto(REG_LOGIN_URL, wait_until="commit")
+    closed_early = f"Browser closed before login finished. {NOT_CHANGED}"
+    first = context.new_page()
+    try:
+        first.goto(REG_LOGIN_URL, wait_until="commit")
+    except PlaywrightError:
+        if window_closed(browser, first):
+            raise RegImportError(closed_early) from None
+        raise
 
     def fetch():
         # shares the browser's cookies and does not follow the meta refresh to logout.php
@@ -84,17 +91,24 @@ def _wait_for_login(browser, context):
                 return page
         except (PlaywrightError, RegImportError):
             console.print("[yellow]Could not check the login. Reload the page to try again.[/yellow]")
-    raise RegImportError(f"Browser closed before login finished. {NOT_CHANGED}")
+    raise RegImportError(closed_early)
 
 
 def _read_calendar(browser) -> str:
+    from playwright.sync_api import Error as PlaywrightError
+
     context = browser.new_context()
     page = _wait_for_login(browser, context)
-    response = page.goto(REG_CALENDAR_URL)
-    if response is not None and response.status >= 400:
-        raise RegImportError(f"CMU Reg answered HTTP {response.status}. {NOT_CHANGED}")
-    page.wait_for_load_state("networkidle")
-    html = page.content()
+    try:
+        response = page.goto(REG_CALENDAR_URL)
+        if response is not None and response.status >= 400:
+            raise RegImportError(f"CMU Reg answered HTTP {response.status}. {NOT_CHANGED}")
+        page.wait_for_load_state("networkidle")
+        html = page.content()
+    except PlaywrightError:
+        if window_closed(browser, page):
+            raise RegImportError(f"Browser closed before the timetable was read. {NOT_CHANGED}") from None
+        raise
     browser.close()
     return html
 

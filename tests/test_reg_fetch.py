@@ -3,6 +3,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+from playwright.sync_api import Error as PlaywrightError
+
 from src.cli import auth
 from src.cli.work import reg_fetch, timetable
 from src.cli.work.reg_fetch import RegImportError, import_reg_timetable, is_logged_in, is_reg_url
@@ -95,6 +97,41 @@ class LoginDetectionTest(unittest.TestCase):
         self.assertTrue(is_reg_url("https://www.reg.cmu.ac.th/x"))
         self.assertFalse(is_reg_url("https://login.microsoftonline.com/x"))
         self.assertFalse(is_reg_url("https://evilreg.cmu.ac.th.example/x"))
+
+
+class LoadErrorTest(unittest.TestCase):
+    def fetch(self, load, closed):
+        """Fetch where `load` ("login" or "calendar") is aborted; `closed` is the page state afterwards."""
+        browser = mock.Mock()
+        browser.is_connected.return_value = True
+        page = browser.new_context.return_value.new_page.return_value
+        page.goto.side_effect = PlaywrightError("Page.goto: net::ERR_ABORTED; maybe frame was detached?")
+        # as in Chromium: the page reports closed only once events are processed after the load error
+        page.is_closed.return_value = False
+        page.wait_for_timeout.side_effect = lambda ms: setattr(page.is_closed, "return_value", closed)
+        patches = [mock.patch.object(reg_fetch, "with_browser", side_effect=lambda session, **_: session(browser))]
+        if load == "calendar":
+            patches.append(mock.patch.object(reg_fetch, "_wait_for_login", return_value=page))
+        for patch in patches:
+            patch.start()
+            self.addCleanup(patch.stop)
+        reg_fetch.fetch_calendar_page()
+
+    def assert_message(self, load, closed, pattern):
+        with self.assertRaisesRegex(RegImportError, pattern):
+            self.fetch(load, closed)
+
+    def test_window_closed_during_login_page_load(self):
+        self.assert_message("login", True, r"^Browser closed before login finished\. Timetable not changed\.$")
+
+    def test_window_closed_during_calendar_load(self):
+        self.assert_message("calendar", True, r"^Browser closed before the timetable was read\. Timetable not changed\.$")
+
+    def test_login_page_load_error_with_window_open(self):
+        self.assert_message("login", False, r"^Could not read CMU Reg: .*ERR_ABORTED")
+
+    def test_calendar_load_error_with_window_open(self):
+        self.assert_message("calendar", False, r"^Could not read CMU Reg: .*ERR_ABORTED")
 
 
 class TaLoginBrowserTest(unittest.TestCase):

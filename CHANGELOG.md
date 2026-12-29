@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Fixed
+- `tacpe timetable fetch`: closing the browser window while a page loads shows "Browser closed before ..." instead of "Could not read CMU Reg".
+
 ## [v1.2.1] - 2026-12-30
 
 ### Fixed
